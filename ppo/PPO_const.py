@@ -1,0 +1,9 @@
+# Constants/Hyperparameters for PPO
+GAMMA = 0.98
+
+K_EPOCHS = 30
+PPO_CLIP = 0.2
+
+LR_ACTOR = 0.0001
+LR_CRITIC = 0.0001
+ENT_COEFF = 0.001
