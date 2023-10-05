@@ -48,7 +48,7 @@ class PPO:
                 storage.actions.append(action)
             else:
                 state = torch.FloatTensor(state.reshape(1, -1)).to(self.device)
-                action = self.policy_old.forward(state)
+                action = self.policy_old.act(state)
         return action.item()
 
     def get_value(self, state):
