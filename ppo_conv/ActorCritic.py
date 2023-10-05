@@ -11,13 +11,14 @@ class ActorCritic(nn.Module):
     def __init__(self, state_dim, action_dim):
         super(ActorCritic, self).__init__()
         num_features = state_dim[0]
+        num_conv_channels = 64
         conv_kernel_size = 3
-        linear_input_size = 64 * (state_dim[1] - 2 * conv_kernel_size + 2)
+        linear_input_size = num_conv_channels * (state_dim[1] - 2 * conv_kernel_size + 2)
         
         self.actor = nn.Sequential(
-            nn.Conv1d(in_channels=num_features, out_channels=64, kernel_size=conv_kernel_size, stride=1),
+            nn.Conv1d(in_channels=num_features, out_channels=num_conv_channels, kernel_size=conv_kernel_size, stride=1),
             nn.ReLU(),
-            nn.Conv1d(in_channels=64, out_channels=64, kernel_size=conv_kernel_size, stride=1),
+            nn.Conv1d(in_channels=num_conv_channels, out_channels=num_conv_channels, kernel_size=conv_kernel_size, stride=1),
             nn.ReLU(),
             nn.Flatten(),
             nn.Linear(linear_input_size, 64),
@@ -26,9 +27,9 @@ class ActorCritic(nn.Module):
             nn.Softmax(dim=-1)	 # For discrete actions, we use softmax policy
         )
         self.critic = nn.Sequential(
-            nn.Conv1d(in_channels=num_features, out_channels=64, kernel_size=conv_kernel_size, stride=1),
+            nn.Conv1d(in_channels=num_features, out_channels=num_conv_channels, kernel_size=conv_kernel_size, stride=1),
             nn.ReLU(),
-            nn.Conv1d(in_channels=64, out_channels=64, kernel_size=conv_kernel_size, stride=1),
+            nn.Conv1d(in_channels=num_conv_channels, out_channels=num_conv_channels, kernel_size=conv_kernel_size, stride=1),
             nn.ReLU(),
             nn.Flatten(),
             nn.Linear(linear_input_size, 64),
