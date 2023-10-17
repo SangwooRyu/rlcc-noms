@@ -34,6 +34,8 @@ storages = {}
 timesteps = {}
 is_first_rewards = {}
 training_status = []
+time_taken = []
+sa_pair = {}
 
 parser = argparse.ArgumentParser(description='RLCC Server')
 parser.add_argument('--is_train', default=False, action=argparse.BooleanOptionalAction)
@@ -42,6 +44,7 @@ parser.add_argument('--is_collect', default=False, action=argparse.BooleanOption
 parser.add_argument('--is_random', default=False, action=argparse.BooleanOptionalAction)
 parser.add_argument('--use_normalize', default=False, action=argparse.BooleanOptionalAction)
 parser.add_argument('--use_ppo_conv', default=False, action=argparse.BooleanOptionalAction)
+parser.add_argument('--collect_sa_pair', default=False, action=argparse.BooleanOptionalAction)
 parser.add_argument('--model_path', default='')
 args = parser.parse_args()
 
@@ -70,7 +73,7 @@ class Predicter(Resource):
     def post(self):
         if args.is_train: lock.acquire()
 
-        global stats, storages, timesteps, is_first_rewards, reward_curve
+        global stats, storages, timesteps, is_first_rewards, reward_curve, sa_pair
 
         cur_time = datetime.now().timestamp()
         data = request.json
@@ -96,6 +99,8 @@ class Predicter(Resource):
             if endpoint_id not in is_first_rewards:
                 is_first_rewards[endpoint_id] = {}
 
+        if args.collect_sa_pair and endpoint_id not in sa_pair:
+            sa_pair[endpoint_id] = {}
 
         for p in oppo_list:
             if args.is_train or args.is_test:
@@ -140,6 +145,8 @@ class Predicter(Resource):
                 conference.updateObservation(endpoint_id, p, 'throughput', 0.0)
 
             if args.is_collect or args.is_test:
+                if args.collect_sa_pair and p not in sa_pair[endpoint_id]:
+                    sa_pair[endpoint_id][p] = []
                 if p not in stats[endpoint_id]:
                     stats[endpoint_id][p] = []
                 stats[endpoint_id][p].append([cur_time, 
@@ -149,7 +156,8 @@ class Predicter(Resource):
                                                 conference.getObservation(endpoint_id, p)['jitter'][-1],
                                                 conference.getObservation(endpoint_id, p)['delay_grad'][-1],
                                                 conference.getObservation(endpoint_id, p)['bandwidth'][-1],
-                                                str(target_idx)])
+                                                str(target_idx),
+                                                conference.getObservation(endpoint_id, p)['ideal_throughput'][-1]])
 
 
         # Infer target layer idx and return
@@ -169,6 +177,8 @@ class Predicter(Resource):
                     single_state = conference.getObservation(endpoint_id, p)[typ]
                     if args.use_normalize and typ != 'bandwidth' and typ != 'ideal_throughput':
                         single_state = normalize(single_state, const.OBSERVATIONS_RANGE[typ][0], const.OBSERVATIONS_RANGE[typ][1]) if const.OBSERVATIONS_RANGE[typ] else single_state
+                    # if args.is_test and (typ == 'packet_loss' or typ == 'rtt' or typ == 'jitter'):
+                    #     single_state = [random.uniform(0, 1) for i in range(const.HISTORY_SIZE)]
                     state_ += single_state
                 state = torch.Tensor(state_)
 
@@ -195,14 +205,24 @@ class Predicter(Resource):
                         storages[endpoint_id][p].states.pop()
                         storages[endpoint_id][p].logprobs.pop()
                         
+                        stime = datetime.now().timestamp()
                         step_reward_mov, step_reward_all, policy_loss, value_loss = conference.agent.update(storages[endpoint_id][p], state)
+                        etime = datetime.now().timestamp()
+                        update_time = etime - stime
+                        time_taken.append(update_time)
                         training_status.append([cur_time, step_reward_mov, step_reward_all, policy_loss, value_loss])
 
                         timesteps[endpoint_id][p] = 0
                         is_first_rewards[endpoint_id][p] = True
 
                 if args.is_test:
+                    stime = datetime.now().timestamp()
                     action_idx = conference.agent.select_action(state, storages[endpoint_id][p], args.is_train)
+                    if args.collect_sa_pair:
+                        sa_pair[endpoint_id][p].append([state_, action_idx])
+                    etime = datetime.now().timestamp()
+                    update_time = etime - stime
+                    time_taken.append(update_time)
                     return_obj[p] = action_idx
         else:
             return_obj['useRL'] = 0
@@ -215,7 +235,7 @@ class Predicter(Resource):
 @api.route('/save')
 class Collector(Resource):
     def get(self):
-        global stats, training_status
+        global stats, training_status, sa_pair
 
         timestr = datetime.now().strftime("%Y%m%d-%H%M%S")
 
@@ -253,6 +273,17 @@ class Collector(Resource):
             resfile = open(f'./result/test/{filename_}', "w")
             resfile.write(json_obj)
             resfile.close()
+
+            if args.collect_sa_pair
+                lock.acquire()
+                print("Saving state action pair..")
+                json_obj2 = json.dumps(sa_pair)
+                lock.release()
+
+                filename_ = f"result_sa_pair_{timestr}.json"
+                resfile = open(f'./result/test/{filename_}', "w")
+                resfile.write(json_obj2)
+                resfile.close()
         
         return {
             'code': 200
@@ -306,7 +337,7 @@ class TrainingInfo(Resource):
             'training_info': return_obj
         }
 
-if __name__ == "__main__":    
+if __name__ == "__main__":
     """ALGO PARAMS"""
     device = "cpu"
 

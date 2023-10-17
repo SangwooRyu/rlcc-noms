@@ -12,6 +12,7 @@ class ActorCritic(nn.Module):
         super(ActorCritic, self).__init__()
         num_features = state_dim[0]
         num_conv_channels = 64
+        linear_layer_size = 64
         conv_kernel_size = 3
         linear_input_size = num_conv_channels * (state_dim[1] - 2 * conv_kernel_size + 2)
         
@@ -21,9 +22,9 @@ class ActorCritic(nn.Module):
             nn.Conv1d(in_channels=num_conv_channels, out_channels=num_conv_channels, kernel_size=conv_kernel_size, stride=1),
             nn.ReLU(),
             nn.Flatten(),
-            nn.Linear(linear_input_size, 64),
+            nn.Linear(linear_input_size, linear_layer_size),
             nn.ReLU(),
-            nn.Linear(64, 9),
+            nn.Linear(linear_layer_size, 9),
             nn.Softmax(dim=-1)	 # For discrete actions, we use softmax policy
         )
         self.critic = nn.Sequential(
@@ -32,9 +33,9 @@ class ActorCritic(nn.Module):
             nn.Conv1d(in_channels=num_conv_channels, out_channels=num_conv_channels, kernel_size=conv_kernel_size, stride=1),
             nn.ReLU(),
             nn.Flatten(),
-            nn.Linear(linear_input_size, 64),
+            nn.Linear(linear_input_size, linear_layer_size),
             nn.ReLU(),
-            nn.Linear(64, 1)
+            nn.Linear(linear_layer_size, 1)
         )
 
     def forward(self, state):
