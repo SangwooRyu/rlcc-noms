@@ -274,7 +274,7 @@ class Collector(Resource):
             resfile.write(json_obj)
             resfile.close()
 
-            if args.collect_sa_pair
+            if args.collect_sa_pair:
                 lock.acquire()
                 print("Saving state action pair..")
                 json_obj2 = json.dumps(sa_pair)
